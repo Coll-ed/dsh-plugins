@@ -1,0 +1,15 @@
+{
+  "name": "@dsh-external/dsh-absolute-honest",
+  "version": "0.1.0",
+  "description": "绝对诚实：做了什么就是什么。回滚 ≠ 重写，恢复 ≠ 重建；不许把「按记忆重做」说成「回滚」，声称回滚必须给出可验证的对照证据。",
+  "private": true,
+  "type": "module",
+  "main": "./lib/index.js",
+  "files": [
+    "lib"
+  ],
+  "license": "BSD-3-Clause",
+  "peerDependencies": {
+    "cordis": ">=4.0.0-rc <5"
+  }
+}

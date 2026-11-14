@@ -1,0 +1,8 @@
+# dsh-moonlight-theme bundle patch：把插件行插进 web 配置档组合。
+#
+# 浏览器端（exports "./client"）由 client-modules 按 package.json 的 dsh.client 声明
+# 以 /plugins/@dsh-external/dsh-moonlight-theme/client.js 提供；它只做一件事：把
+# moonlight 的 token 覆盖挂成 <style>。宿主端（exports "."）不注册任何东西。
+- insert:
+    - id: dsh-moonlight-theme
+      name: '@dsh-external/dsh-moonlight-theme'

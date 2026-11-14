@@ -1,0 +1,17 @@
+{
+  "name": "@dsh-external/dsh-human-role-guard",
+  "version": "0.1.0",
+  "description": "人类角色边界守卫：用户只负责验收与兜底；AI 把可自行完成的工作推给用户时，当场纠正",
+  "private": true,
+  "type": "module",
+  "main": "./lib/index.js",
+  "files": [
+    "lib",
+    "README.md"
+  ],
+  "license": "BSD-3-Clause",
+  "exports": {
+    ".": "./lib/index.js",
+    "./package.json": "./package.json"
+  }
+}

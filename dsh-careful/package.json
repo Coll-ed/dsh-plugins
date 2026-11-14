@@ -1,0 +1,16 @@
+{
+  "name": "dsh-careful",
+  "version": "0.1.0",
+  "description": "dsh-Careful: 让 AI 动手前先查官方文档、优先使用官方提供的做法，禁止上来就自己摸索/造轮子。",
+  "type": "module",
+  "main": "lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib/index.js",
+    "README.md"
+  ],
+  "license": "MIT"
+}

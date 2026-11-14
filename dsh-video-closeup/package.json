@@ -1,0 +1,22 @@
+{
+  "name": "@dsh-external/dsh-video-closeup",
+  "version": "0.1.0",
+  "description": "视频精读：画风帧、部位裁剪放大、低阈值平均帧与循环背景判定、逐视频档案",
+  "private": true,
+  "type": "module",
+  "main": "index.js",
+  "exports": {
+    ".": "./index.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "lib",
+    "METHODOLOGY.md"
+  ],
+  "license": "MIT",
+  "peerDependencies": {
+    "@deepseek-ai/dsh-tools": ">=0.0.1 <2.0.0-0",
+    "cordis": ">=4.0.0-rc <5.0.0-0"
+  }
+}

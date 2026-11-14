@@ -1,0 +1,4 @@
+# dsh-inline-media bundle patch: 注册 host 半（HTTP Range 路由），client 半由 dsh.client 装配。
+- insert:
+    - id: inline-media
+      name: "@dsh-external/dsh-inline-media"

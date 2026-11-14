@@ -1,0 +1,18 @@
+{
+  "name": "@dsh-external/dsh-injection-guard",
+  "version": "0.1.0",
+  "description": "会话日志注入守卫：在 user/message 落库那一刻补齐 id/source/role/content，防止插件注入把会话写成 corrupt（打不开）",
+  "private": true,
+  "type": "module",
+  "main": "./lib/index.js",
+  "files": [
+    "lib",
+    "cordis.patch.yml"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "license": "BSD-3-Clause"
+}

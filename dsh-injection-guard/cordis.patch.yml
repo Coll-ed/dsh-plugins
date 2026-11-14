@@ -1,0 +1,16 @@
+# ============================================================================
+# dsh-injection-guard —— DSH bundle patch（挂载声明）
+# ============================================================================
+# 为什么必须有这个文件：本包出现在 profile 的 `dsh.profile.bundles` 里，
+# 而官方组合校验要求**凡在 bundles 里的包都必须声明 `dsh.bundle.patch`**，否则启动报：
+#
+#   @dsh-external/dsh-injection-guard: bundle declares no dsh.bundle.patch
+#   — the profile will fail to boot
+#
+# 形态与同目录的 dsh-whale-widget / dsh-moonlight-theme 保持一致：
+# 用 `insert` 把本插件挂进配置树。`id` 在全组合里必须唯一（本机无同名条目）。
+# ============================================================================
+
+- insert:
+    - id: dsh-injection-guard
+      name: "@dsh-external/dsh-injection-guard"

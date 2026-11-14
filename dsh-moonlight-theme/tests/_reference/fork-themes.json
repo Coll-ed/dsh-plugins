@@ -1,0 +1,24 @@
+{
+ "schema": "dsh-moonlight-theme/reference/v1",
+ "source": "flaqai/open-deepseek-harness-desktop packages/client/ui-theme/src/client/index.ts (theme id: moonlight)",
+ "themes": [
+  {
+   "id": "moonlight",
+   "colorScheme": "dark",
+   "tokenCount": 11,
+   "tokens": {
+    "--dsw-alias-bg-base": "#111731",
+    "--dsw-alias-bg-layer-1": "#181f3e",
+    "--dsw-alias-bg-layer-2": "#20294d",
+    "--dsw-alias-bg-overlay": "#303b65",
+    "--dsw-alias-border-l1": "rgba(191, 202, 255, 0.10)",
+    "--dsw-alias-border-l2": "rgba(191, 202, 255, 0.18)",
+    "--dsw-alias-brand-primary": "#b8c7ff",
+    "--dsw-alias-label-primary": "#f7f7ff",
+    "--dsw-alias-label-secondary": "#bec5e8",
+    "--dsw-specific-sidebar-fill": "#121a36",
+    "--dsw-specific-bubble": "rgba(53, 65, 113, 0.88)"
+   }
+  }
+ ]
+}

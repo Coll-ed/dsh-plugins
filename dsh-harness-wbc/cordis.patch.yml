@@ -1,0 +1,9 @@
+# dsh-harness-wbc bundle patch：把插件行插进配置档组合。
+#
+# 为什么必须有这个文件：客户端产物由 client-modules 依据 Loader 条目的 specifier
+# 解析包清单来发现（dsh.client）。而注入器用 loader.create({name}) 建的条目在 profile
+# 解析上下文里解析不到包（pkgMeta 缓存为 null → clientPath 恒为 null，实测于 2026-10-03）。
+# 只有 bundle 层装配的条目（include:<id>）才能被解析到，客户端 UI 才会注册。
+- insert:
+    - id: dsh-harness-wbc
+      name: '@dsh-external/dsh-harness-wbc'

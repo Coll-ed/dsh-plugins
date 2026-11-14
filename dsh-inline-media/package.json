@@ -1,0 +1,36 @@
+{
+  "name": "@dsh-external/dsh-inline-media",
+  "version": "0.1.0",
+  "description": "自动把消息里的本地媒体路径渲染成播放器：图片/视频/音频，无需模型写引用语法，扫描包含工具输出在内的全部消息",
+  "private": true,
+  "type": "module",
+  "main": "index.js",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./lib/client.js",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "lib/",
+    "cordis.patch.yml"
+  ],
+  "license": "MIT",
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "inject": [
+        "@deepseek-ai/dsh-client-runtime",
+        "@deepseek-ai/dsh-client-ui-slots"
+      ],
+      "platform": "web"
+    }
+  },
+  "peerDependencies": {
+    "@deepseek-ai/dsh-tools": ">=0.0.1 <2.0.0-0",
+    "cordis": ">=4.0.0-rc <5.0.0-0"
+  }
+}

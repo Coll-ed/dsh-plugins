@@ -1,0 +1,692 @@
+﻿/**
+ * Browser theme registry over the `--dsw-*` token stylesheets. The service
+ * owns the live theme preference (light/dark/system), resolves `system` through
+ * `prefers-color-scheme`, and publishes immutable snapshots; it never touches
+ * the DOM — ui-layout's presenter consumes the resolved snapshot. The Host
+ * settings scope loads and stores the preference in the user-settings
+ * document. The plugin also registers the Appearance preference row into the
+ * settings General section — the theme feature owns its own settings surface.
+ */
+import type { Context as ClientContext } from '@deepseek-ai/cordis'
+import type { BoundActions } from '@deepseek-ai/dsh-client-ui-slots'
+// Type-only: the ctx.configForms Context merge. Cross-plugin collaboration
+// goes through the service, never a value import (client bundle purity gate).
+import type { ConfigForm } from '@deepseek-ai/dsh-client-ui-settings/client'
+// Type-only: pulls the locale plugin's Context merge (ctx.locale).
+import type {} from '@deepseek-ai/dsh-client-locale/client'
+// Type-only: pulls the SlotRegistry service merge (ctx.slots).
+import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
+import type { AppearanceRowInjected } from './AppearanceRow.tsx'
+import { AppearanceRow } from './AppearanceRow.tsx'
+import type { FontSizeRowInjected } from './FontSizeRow.tsx'
+import { FontSizeRow } from './FontSizeRow.tsx'
+import { createAppearanceRowStore, createFontSizeRowStore } from './settings-store.ts'
+import { installThemeStyles } from './styles.ts'
+import { en, zh, type ThemeKey } from './locales.ts'
+import {
+  DEFAULT_FONT_SIZE, DEFAULT_PREFERENCE, FONT_SIZE_FIELD, FONT_SIZE_MAX, FONT_SIZE_MIN,
+  isThemePreference, THEME_PREFERENCE_FIELD, THEME_SETTINGS_NAMESPACE,
+  type ThemePreference, type ThemeSettings,
+} from '../theme-settings.ts'
+import {
+  CHAT_BACKGROUND_PRESETS, prepareCustomBackground, readChatBackground, readDesktopChatBackground,
+  writeChatBackground, writeDesktopChatBackground,
+  type ChatBackground, type ChatBackgroundId,
+} from '../chat-background.ts'
+
+export type { AppearanceRowComponentProps, AppearanceRowInjected } from './AppearanceRow.tsx'
+export type { FontSizeRowComponentProps, FontSizeRowInjected } from './FontSizeRow.tsx'
+export type { AppearanceRowState, FontSizeRowState } from './settings-store.ts'
+export type { ThemeKey } from './locales.ts'
+export type { ThemePreference, ThemeSettings } from '../theme-settings.ts'
+export type { ChatBackground, ChatBackgroundId } from '../chat-background.ts'
+
+/** Namespace owning this feature's settings-row copy. */
+export const SETTINGS_NS = 'settings.theme'
+
+declare module '@deepseek-ai/dsh-client-ui-slots' {
+  interface LocaleNamespaceMap {
+    /** The Appearance settings row's copy. */
+    'settings.theme': ThemeKey
+  }
+}
+
+/** Theme token dictionary: --dsw-alias-* overrides keyed by variable name. */
+export type ThemeTokens = Record<string, string>
+
+/**
+ * One override-layer token value: both palette modes are mandatory (repeat
+ * the same value when the token is scheme-invariant) so an override never
+ * goes illegible when the user switches to the other scheme.
+ */
+export interface ThemeTokenModes {
+  /** Value applied while the light base palette is active. */
+  light: string
+  /** Value applied while the dark base palette is active. */
+  dark: string
+}
+
+/** Override-layer dictionary: token names to per-mode value pairs. */
+export type ThemeTokenOverrides = Record<string, ThemeTokenModes>
+
+/** One selectable theme: id, dark/light semantics, and alias-token overrides. */
+export interface ThemeDefinition {
+  /** Theme id (the setTheme argument for concrete themes). */
+  id: string
+  /**
+   * Which base palette this theme builds on. The presenter switches
+   * `body[data-ds-dark-theme]` from this field — never from the id.
+   */
+  colorScheme: 'light' | 'dark'
+  /** Alias-layer overrides applied as inline CSS variables over the base palette. */
+  tokens: ThemeTokens
+}
+
+/** Immutable theme state published on every change. */
+export interface ThemeSnapshot {
+  /** The persisted preference (may be `system`). */
+  preference: ThemePreference
+  /** Conversation content font size in px (integer within FONT_SIZE_MIN..FONT_SIZE_MAX). */
+  fontSize: number
+  /**
+   * The resolved active theme (`system` resolved via prefers-color-scheme)
+   * with override layers folded into its tokens (seq order, later layers win
+   * per-token; each value picked for the active color scheme).
+   */
+  active: ThemeDefinition
+  /** Registered themes in registration order. */
+  themes: readonly ThemeDefinition[]
+  /** Browser-local chat background, independent from the palette preference. */
+  background: ChatBackground
+  /** Monotonic change counter (registry or active changes). */
+  revision: number
+}
+
+/** One theme token exposed to pre-definition Cordis inspection. */
+export interface ThemeTokenInspection {
+  /** Token name accepted by {@link ThemeRuntime.overrideTokens}. */
+  name: string
+  /** Intended visual role. */
+  description: string
+  /** CSS value category. */
+  valueType: string
+  /** Whether override layers must supply both palette modes. */
+  requiresLightAndDark: boolean
+  /** CSS custom property consumed by UI styles. */
+  cssVariable?: string
+}
+
+declare module '@deepseek-ai/cordis' {
+  interface Context {
+    theme: ThemeRuntime
+  }
+  interface Events {
+    /**
+     * Theme state changed (preference switched, registry updated, or the OS
+     * color scheme changed while the preference is `system`).
+     * @param snapshot - Current immutable theme snapshot.
+     * @mode emit
+     */
+    'theme/change'(snapshot: ThemeSnapshot): void
+  }
+}
+
+const BUILTIN_THEMES: readonly ThemeDefinition[] = Object.freeze([
+  Object.freeze({ id: 'light', colorScheme: 'light' as const, tokens: Object.freeze({}) }),
+  Object.freeze({ id: 'dark', colorScheme: 'dark' as const, tokens: Object.freeze({}) }),
+  Object.freeze({
+    id: 'ocean',
+    colorScheme: 'dark' as const,
+    tokens: Object.freeze({
+      '--dsw-alias-bg-base': '#071728',
+      '--dsw-alias-bg-layer-1': '#0b2036',
+      '--dsw-alias-bg-layer-2': '#102a45',
+      '--dsw-alias-bg-overlay': '#173b5f',
+      '--dsw-alias-border-l1': 'rgba(117, 196, 255, 0.10)',
+      '--dsw-alias-border-l2': 'rgba(117, 196, 255, 0.18)',
+      '--dsw-alias-brand-primary': '#7dc9ff',
+      '--dsw-alias-label-primary': '#f2f9ff',
+      '--dsw-alias-label-secondary': '#a9cbe3',
+      '--dsw-specific-sidebar-fill': '#081b2f',
+      '--dsw-specific-bubble': 'rgba(24, 76, 116, 0.88)',
+    }),
+  }),
+  Object.freeze({
+    id: 'moonlight',
+    colorScheme: 'dark' as const,
+    tokens: Object.freeze({
+      '--dsw-alias-bg-base': '#111731',
+      '--dsw-alias-bg-layer-1': '#181f3e',
+      '--dsw-alias-bg-layer-2': '#20294d',
+      '--dsw-alias-bg-overlay': '#303b65',
+      '--dsw-alias-border-l1': 'rgba(191, 202, 255, 0.10)',
+      '--dsw-alias-border-l2': 'rgba(191, 202, 255, 0.18)',
+      '--dsw-alias-brand-primary': '#b8c7ff',
+      '--dsw-alias-label-primary': '#f7f7ff',
+      '--dsw-alias-label-secondary': '#bec5e8',
+      '--dsw-specific-sidebar-fill': '#121a36',
+      '--dsw-specific-bubble': 'rgba(53, 65, 113, 0.88)',
+    }),
+  }),
+  Object.freeze({
+    id: 'bubble',
+    colorScheme: 'light' as const,
+    tokens: Object.freeze({
+      '--dsw-alias-bg-base': '#f4fbff',
+      '--dsw-alias-bg-layer-1': '#ffffff',
+      '--dsw-alias-bg-layer-2': '#eef9ff',
+      '--dsw-alias-bg-overlay': '#e2f4ff',
+      '--dsw-alias-border-l1': 'rgba(80, 155, 198, 0.10)',
+      '--dsw-alias-border-l2': 'rgba(80, 155, 198, 0.18)',
+      '--dsw-alias-brand-primary': '#237fc1',
+      '--dsw-alias-label-primary': '#17334a',
+      '--dsw-alias-label-secondary': '#55798f',
+      '--dsw-specific-sidebar-fill': '#eaf8ff',
+      '--dsw-specific-bubble': 'rgba(211, 241, 255, 0.92)',
+    }),
+  }),
+  Object.freeze({
+    id: 'inspiration-collage',
+    colorScheme: 'light' as const,
+    tokens: Object.freeze({
+      '--dsw-alias-bg-base': '#f1faf8',
+      '--dsw-alias-bg-layer-1': 'rgba(255, 255, 255, 0.88)',
+      '--dsw-alias-bg-layer-2': '#e2f3f0',
+      '--dsw-alias-bg-overlay': 'rgba(255, 255, 255, 0.96)',
+      '--dsw-alias-border-l1': 'rgba(45, 189, 183, 0.14)',
+      '--dsw-alias-border-l2': 'rgba(45, 189, 183, 0.28)',
+      '--dsw-alias-brand-primary': '#147f7b',
+      '--dsw-alias-label-primary': '#173033',
+      '--dsw-alias-label-secondary': '#567a77',
+      '--dsw-alias-state-business-primary': '#147f7b',
+      '--dsw-alias-state-error-primary': '#c94f45',
+      '--dsw-alias-state-success-primary': '#147f7b',
+      '--dsw-alias-state-warn-primary': '#9b7000',
+      '--dsw-specific-sidebar-fill': 'rgba(255, 255, 255, 0.92)',
+      '--dsw-specific-bubble': 'rgba(226, 243, 240, 0.90)',
+      '--dsw-specific-bubble-highlight': 'rgba(83, 169, 223, 0.35)',
+    }),
+  }),
+  Object.freeze({
+    id: 'starlight',
+    colorScheme: 'dark' as const,
+    tokens: Object.freeze({
+      '--dsw-alias-bg-base': '#0a1022',
+      '--dsw-alias-bg-layer-1': '#111a34',
+      '--dsw-alias-bg-layer-2': '#192448',
+      '--dsw-alias-bg-overlay': '#2a315e',
+      '--dsw-alias-border-l1': 'rgba(157, 140, 255, 0.11)',
+      '--dsw-alias-border-l2': 'rgba(157, 140, 255, 0.22)',
+      '--dsw-alias-brand-primary': '#9d8cff',
+      '--dsw-alias-label-primary': '#f7f5ff',
+      '--dsw-alias-label-secondary': '#c2bde6',
+      '--dsw-specific-sidebar-fill': '#0c142b',
+      '--dsw-specific-bubble': 'rgba(61, 53, 116, 0.88)',
+    }),
+  }),
+  Object.freeze({
+    id: 'pirate',
+    colorScheme: 'dark' as const,
+    tokens: Object.freeze({
+      '--dsw-alias-bg-base': '#0d1c22',
+      '--dsw-alias-bg-layer-1': '#142a31',
+      '--dsw-alias-bg-layer-2': '#1e3940',
+      '--dsw-alias-bg-overlay': '#32494b',
+      '--dsw-alias-border-l1': 'rgba(240, 179, 92, 0.11)',
+      '--dsw-alias-border-l2': 'rgba(240, 179, 92, 0.22)',
+      '--dsw-alias-brand-primary': '#f0b35c',
+      '--dsw-alias-label-primary': '#fff8e9',
+      '--dsw-alias-label-secondary': '#c8d2c5',
+      '--dsw-specific-sidebar-fill': '#10252c',
+      '--dsw-specific-bubble': 'rgba(43, 78, 82, 0.90)',
+    }),
+  }),
+  Object.freeze({
+    id: 'shinobi',
+    colorScheme: 'dark' as const,
+    tokens: Object.freeze({
+      '--dsw-alias-bg-base': '#150c11',
+      '--dsw-alias-bg-layer-1': '#231218',
+      '--dsw-alias-bg-layer-2': '#321820',
+      '--dsw-alias-bg-overlay': '#4a2228',
+      '--dsw-alias-border-l1': 'rgba(255, 115, 92, 0.11)',
+      '--dsw-alias-border-l2': 'rgba(255, 115, 92, 0.22)',
+      '--dsw-alias-brand-primary': '#ff735c',
+      '--dsw-alias-label-primary': '#fff5f0',
+      '--dsw-alias-label-secondary': '#d7aaa3',
+      '--dsw-specific-sidebar-fill': '#1b0f14',
+      '--dsw-specific-bubble': 'rgba(87, 38, 43, 0.90)',
+    }),
+  }),
+  Object.freeze({
+    id: 'rift',
+    colorScheme: 'dark' as const,
+    tokens: Object.freeze({
+      '--dsw-alias-bg-base': '#061b1a',
+      '--dsw-alias-bg-layer-1': '#0c2926',
+      '--dsw-alias-bg-layer-2': '#123a34',
+      '--dsw-alias-bg-overlay': '#1b4f44',
+      '--dsw-alias-border-l1': 'rgba(103, 232, 194, 0.11)',
+      '--dsw-alias-border-l2': 'rgba(103, 232, 194, 0.22)',
+      '--dsw-alias-brand-primary': '#67e8c2',
+      '--dsw-alias-label-primary': '#edfff9',
+      '--dsw-alias-label-secondary': '#a7d4ca',
+      '--dsw-specific-sidebar-fill': '#08231f',
+      '--dsw-specific-bubble': 'rgba(25, 82, 70, 0.90)',
+    }),
+  }),
+])
+
+const BUILTIN_INSPECT_TOKENS: readonly ThemeTokenInspection[] = Object.freeze([
+  { name: '--dsw-alias-bg-base', description: 'Application base background.', valueType: 'CSS color', requiresLightAndDark: true, cssVariable: '--dsw-alias-bg-base' },
+  { name: '--dsw-alias-bg-layer-1', description: 'Primary raised surface background.', valueType: 'CSS color', requiresLightAndDark: true, cssVariable: '--dsw-alias-bg-layer-1' },
+  { name: '--dsw-alias-bg-layer-2', description: 'Secondary nested surface background.', valueType: 'CSS color', requiresLightAndDark: true, cssVariable: '--dsw-alias-bg-layer-2' },
+  { name: '--dsw-alias-bg-overlay', description: 'Overlay and popover background.', valueType: 'CSS color', requiresLightAndDark: true, cssVariable: '--dsw-alias-bg-overlay' },
+  { name: '--dsw-alias-border-l1', description: 'Primary subtle border.', valueType: 'CSS color', requiresLightAndDark: true, cssVariable: '--dsw-alias-border-l1' },
+  { name: '--dsw-alias-border-l2', description: 'Secondary stronger border.', valueType: 'CSS color', requiresLightAndDark: true, cssVariable: '--dsw-alias-border-l2' },
+  { name: '--dsw-alias-brand-primary', description: 'Primary brand accent.', valueType: 'CSS color', requiresLightAndDark: true, cssVariable: '--dsw-alias-brand-primary' },
+  { name: '--dsw-alias-label-primary', description: 'Primary text color.', valueType: 'CSS color', requiresLightAndDark: true, cssVariable: '--dsw-alias-label-primary' },
+  { name: '--dsw-alias-label-secondary', description: 'Secondary text color.', valueType: 'CSS color', requiresLightAndDark: true, cssVariable: '--dsw-alias-label-secondary' },
+  { name: '--dsw-alias-state-error-primary', description: 'Primary error state color.', valueType: 'CSS color', requiresLightAndDark: true, cssVariable: '--dsw-alias-state-error-primary' },
+  { name: '--dsw-alias-state-idle-primary', description: 'Primary inactive state color.', valueType: 'CSS color', requiresLightAndDark: true, cssVariable: '--dsw-alias-state-idle-primary' },
+  { name: '--dsw-alias-state-success-primary', description: 'Primary success state color.', valueType: 'CSS color', requiresLightAndDark: true, cssVariable: '--dsw-alias-state-success-primary' },
+  { name: '--dsw-alias-state-warn-primary', description: 'Primary warning state color.', valueType: 'CSS color', requiresLightAndDark: true, cssVariable: '--dsw-alias-state-warn-primary' },
+  { name: '--dsw-specific-sidebar-fill', description: 'Sidebar column and title-row background.', valueType: 'CSS color', requiresLightAndDark: true, cssVariable: '--dsw-specific-sidebar-fill' },
+])
+
+/**
+ * Theme registry and preference owner. `light`/`dark` are built in (the base
+ * stylesheets carry both palettes); third-party themes register alias-layer
+ * overrides. Reads go through {@link getTheme}; preference writes only
+ * through {@link setTheme}; continuous sync only through the `theme/change`
+ * event. {@link overrideTokens} stacks partial token layers over the active
+ * theme without touching the registry.
+ * The service holds the `prefers-color-scheme` media query (environment
+ * sensing, not presentation) and re-emits when the OS scheme flips while the
+ * preference is `system`.
+ */
+export class ThemeRuntime {
+  private readonly ctx: ClientContext
+  private readonly host: ConfigForm<ThemeSettings>
+  private themes: ThemeDefinition[] = [...BUILTIN_THEMES]
+  private preference: ThemePreference
+  private background: ChatBackground
+  private backgroundRevision = 0
+  private active = true
+  private fontSize: number = bootstrapFontSize()
+  private revision = 0
+  private snapshot: ThemeSnapshot
+  private readonly media: MediaQueryList | undefined
+  /** Override layers by source; seq (monotonic) is the stacking order. */
+  private readonly overrides = new Map<string, { seq: number; tokens: ThemeTokenOverrides }>()
+  private overrideSeq = 0
+
+  /**
+   * @param ctx - owning context (change events are emitted on it; the
+   * media-query and scope listeners are released through ctx.effect on dispose).
+   * @param host - durable preference scope owned by the same plugin.
+   */
+  constructor(ctx: ClientContext, host: ConfigForm<ThemeSettings>) {
+    this.ctx = ctx
+    this.host = host
+    this.preference = DEFAULT_PREFERENCE
+    this.background = readChatBackground()
+    // Non-browser runs (node e2e booting the client tree) have no matchMedia.
+    this.media = typeof matchMedia === 'undefined' ? undefined : matchMedia('(prefers-color-scheme: dark)')
+    this.snapshot = this.buildSnapshot()
+    if (this.media !== undefined) {
+      const media = this.media
+      const onChange = (): void => {
+        if (this.preference !== 'system') return
+        this.publish()
+      }
+      ctx.effect(() => {
+        media.addEventListener('change', onChange)
+        return () => { media.removeEventListener('change', onChange) }
+      }, 'ui-theme: prefers-color-scheme listener')
+    }
+    ctx.effect(() => host.subscribe(() => { this.adopt() }), 'ui-theme: settings scope adoption')
+    ctx.effect(() => () => { this.active = false }, 'ui-theme: desktop background restore lifetime')
+    this.adopt()
+    void this.restoreDesktopBackground()
+  }
+
+  /**
+   * Read the current immutable theme snapshot.
+   * @returns the current snapshot (stable reference until the next change).
+   */
+  getTheme(): ThemeSnapshot {
+    return this.snapshot
+  }
+
+  /**
+   * Export the current token directory without reading DOM or computed styles.
+   * @returns stable JSON-safe token descriptions, including registered and override-only names.
+   */
+  exportInspectTokens(): ThemeTokenInspection[] {
+    const tokens = new Map(BUILTIN_INSPECT_TOKENS.map(token => [token.name, token]))
+    for (const theme of this.themes) {
+      for (const name of Object.keys(theme.tokens)) {
+        if (!tokens.has(name)) tokens.set(name, dynamicToken(name))
+      }
+    }
+    for (const layer of this.overrides.values()) {
+      for (const name of Object.keys(layer.tokens)) {
+        if (!tokens.has(name)) tokens.set(name, dynamicToken(name))
+      }
+    }
+    return [...tokens.values()].map(token => ({ ...token })).sort((left, right) => left.name.localeCompare(right.name))
+  }
+
+  /**
+   * Switch the theme preference — the only user preference write entry.
+   * Built-in preferences are written through the settings scope and every
+   * accepted value emits `theme/change`.
+   * @param id - a registered theme id or `system`; unknown ids throw.
+   */
+  setTheme(id: string): void {
+    if (id !== 'system' && !this.themes.some(t => t.id === id)) {
+      throw new Error(`theme "${id}" is not registered`)
+    }
+    if (this.preference === id) return
+    this.preference = id as ThemePreference
+    if (isThemePreference(id)) void this.host.set(THEME_PREFERENCE_FIELD, id)
+    this.publish()
+  }
+
+  /**
+  * Select a shipped chat background or restore the locally stored custom image.
+   * @param id - background id selected by the Appearance row.
+   */
+  setBackground(id: ChatBackgroundId): void {
+    const background = id === 'custom' ? readChatBackground() : CHAT_BACKGROUND_PRESETS[id]
+    if (id === 'custom' && background.id !== 'custom') return
+    if (this.background.id === background.id && this.background.url === background.url) return
+    writeChatBackground(background)
+    this.backgroundRevision += 1
+    this.persistDesktopBackground(background)
+    this.background = background
+    this.publish()
+  }
+
+  /**
+   * Compress, persist, and activate one browser-local custom image.
+   * @param file - user-selected PNG, JPEG, or WebP source.
+   */
+  async setCustomBackground(file: File): Promise<void> {
+    const background: ChatBackground = { id: 'custom', url: await prepareCustomBackground(file) }
+    await writeDesktopChatBackground(background)
+    writeChatBackground(background)
+    this.backgroundRevision += 1
+    this.background = background
+    this.publish()
+  }
+
+  private async restoreDesktopBackground(): Promise<void> {
+    const read = readDesktopChatBackground()
+    if (read === undefined) return
+    const revision = this.backgroundRevision
+    try {
+      const background = await read
+      if (!this.active || revision !== this.backgroundRevision) return
+      if (background === undefined) {
+        if (this.background.id !== 'none') this.persistDesktopBackground(this.background)
+        return
+      }
+      writeChatBackground(background)
+      if (this.background.id === background.id && this.background.url === background.url) return
+      this.background = background
+      this.publish()
+    } catch (error) {
+      console.warn('ui-theme: could not restore the desktop chat background', error)
+    }
+  }
+
+  private persistDesktopBackground(background: ChatBackground): void {
+    void writeDesktopChatBackground(background)?.catch((error: unknown) => {
+      console.warn('ui-theme: could not persist the desktop chat background', error)
+    })
+  }
+
+  /**
+   * Change the conversation content font size — the only font-size write
+   * entry. Accepted values are written through the settings scope and emit
+   * `theme/change`.
+   * @param px - integer px within FONT_SIZE_MIN..FONT_SIZE_MAX; out-of-range or fractional values throw.
+   */
+  setFontSize(px: number): void {
+    if (!Number.isInteger(px) || px < FONT_SIZE_MIN || px > FONT_SIZE_MAX) {
+      throw new Error(`font size ${px} is outside ${FONT_SIZE_MIN}..${FONT_SIZE_MAX}`)
+    }
+    if (this.fontSize === px) return
+    this.fontSize = px
+    void this.host.set(FONT_SIZE_FIELD, px)
+    this.publish()
+  }
+
+  /** Adopt the scope's accepted durable preference without writing it back. */
+  private adopt(): void {
+    const section = this.host.getSnapshot().value
+    if (section === undefined) return
+    if (this.preference === section.preference && this.fontSize === section.fontSize) return
+    this.preference = section.preference
+    this.fontSize = section.fontSize
+    this.publish()
+  }
+
+  /**
+   * Register a theme. Duplicate id throws (single occupant per id; the
+   * built-in pair counts; `system` is a preference, not a registrable id).
+   * @param definition - theme id, colorScheme, and alias-token overrides.
+   * @returns disposer. Disposing the theme backing the active preference
+   * resets the preference to the default so the UI never keeps tokens of an
+   * unregistered theme.
+   */
+  register(definition: ThemeDefinition): () => void {
+    if (definition.id === 'system') throw new Error('"system" is a preference, not a registrable theme id')
+    if (this.themes.some(t => t.id === definition.id)) {
+      throw new Error(`theme "${definition.id}" is already registered`)
+    }
+    this.themes = [...this.themes, definition]
+    this.publish()
+    return () => {
+      if (!this.themes.some(t => t.id === definition.id)) return
+      this.themes = this.themes.filter(t => t.id !== definition.id)
+      if (this.preference === definition.id) {
+        this.preference = DEFAULT_PREFERENCE
+      }
+      this.publish()
+    }
+  }
+
+  /**
+   * Stack a token override layer on top of the active theme — the token-level
+   * analogue of slot shading: the base theme stays untouched, layers compose
+   * in seq order with later layers winning per-token, and removing a layer
+   * restores whatever it covered. Calling again with the same source replaces
+   * that source's whole layer and restacks it on top (effect re-registration
+   * semantics). Emits `theme/change` with the recomposed snapshot.
+   * @param source - layer identity; one layer per source (dynamic packages
+   * pass their package id — the façade pins it, so it also names the layer's
+   * origin for inspection).
+   * @param tokens - token-name → `{ light, dark }` value pairs. Validated at
+   * runtime (model-authored callers reach this boundary with untyped JS);
+   * a bare string value throws a teaching error.
+   * @returns disposer removing exactly the layer this call created; a no-op
+   * once the source has re-overridden (the newer layer is not torn down).
+   */
+  overrideTokens(source: string, tokens: ThemeTokenOverrides): () => void {
+    const layer = { seq: this.overrideSeq++, tokens: validateOverrides(source, tokens) }
+    this.overrides.set(source, layer)
+    this.publish()
+    return () => {
+      if (this.overrides.get(source) !== layer) return
+      this.overrides.delete(source)
+      this.publish()
+    }
+  }
+
+  private buildSnapshot(): ThemeSnapshot {
+    const resolvedId = this.preference === 'system'
+      ? (this.media?.matches === true ? 'dark' : 'light')
+      : this.preference
+    // Both built-ins always exist; a registered preference id resolves or has
+    // been reset by its disposer, so the lookup cannot miss.
+    const active = this.themes.find(t => t.id === resolvedId)
+    /* v8 ignore next 2 -- needs a registry without light/dark, which register()/dispose() cannot produce */
+    if (active === undefined) throw new Error(`theme registry lost "${resolvedId}"`)
+    return Object.freeze({
+      preference: this.preference,
+      fontSize: this.fontSize,
+      active: this.composeActive(active),
+      themes: Object.freeze([...this.themes]),
+      background: Object.freeze({ ...this.background }),
+      revision: this.revision,
+    })
+  }
+
+  /**
+   * Fold the override layers into the active definition: seq order, later
+   * layers win per-token, each value picked for the active color scheme (the
+   * presenter consumes the composed snapshot and needs no override awareness).
+   * Without layers the registered definition passes through by identity.
+   */
+  private composeActive(active: ThemeDefinition): ThemeDefinition {
+    if (this.overrides.size === 0) return active
+    const tokens: ThemeTokens = { ...active.tokens }
+    for (const layer of [...this.overrides.values()].sort((a, b) => a.seq - b.seq)) {
+      for (const [name, modes] of Object.entries(layer.tokens)) {
+        tokens[name] = modes[active.colorScheme]
+      }
+    }
+    return Object.freeze({ ...active, tokens: Object.freeze(tokens) })
+  }
+
+  private publish(): void {
+    this.revision += 1
+    this.snapshot = this.buildSnapshot()
+    this.ctx.emit('theme/change', this.snapshot)
+  }
+}
+
+/**
+ * Read the font size the Host boot script wrote on `body` before any plugin
+ * ran, so the initial snapshot matches first paint and ui-layout's presenter
+ * does not flash the schema default while the settings read is in flight.
+ * Non-browser runs and mounts without the boot script fall back to the
+ * schema default; the durable settings adoption still lands afterwards.
+ */
+function bootstrapFontSize(): number {
+  /* v8 ignore next -- needs a documentless run (node e2e booting the client tree), not constructible under jsdom */
+  if (typeof document === 'undefined') return DEFAULT_FONT_SIZE
+  const raw = document.body.style.getPropertyValue('--dsh-content-font-size')
+  const parsed = Number.parseInt(raw, 10)
+  return Number.isInteger(parsed) && parsed >= FONT_SIZE_MIN && parsed <= FONT_SIZE_MAX
+    ? parsed
+    : DEFAULT_FONT_SIZE
+}
+
+/**
+ * Runtime shape check for one override layer (model-authored callers pass
+ * untyped JS through the dynamic-package façade, so the static type cannot
+ * enforce the pair shape there). Returns a defensive per-token copy so later
+ * caller mutation cannot reach the stored layer.
+ */function validateOverrides(source: string, tokens: ThemeTokenOverrides): ThemeTokenOverrides {
+  const validated: ThemeTokenOverrides = {}
+  for (const [name, value] of Object.entries<unknown>(tokens)) {
+    if (typeof value === 'string') {
+      throw new TypeError(
+        `theme override "${name}" from "${source}" is a bare string — pass { light: ${JSON.stringify(value)}, dark: ${JSON.stringify(value)} } `
+        + '(repeat the value when it is the same in both palettes); a single value goes illegible when the user switches color scheme',
+      )
+    }
+    if (typeof value !== 'object' || value === null
+      || typeof (value as { light?: unknown }).light !== 'string'
+      || typeof (value as { dark?: unknown }).dark !== 'string') {
+      throw new TypeError(
+        `theme override "${name}" from "${source}" must map to a { light, dark } pair of strings — one value per color scheme`,
+      )
+    }
+    const modes = value as ThemeTokenModes
+    validated[name] = { light: modes.light, dark: modes.dark }
+  }
+  return validated
+}
+
+function dynamicToken(name: string): ThemeTokenInspection {
+  return {
+    name,
+    description: 'Theme token registered by the current Client composition.',
+    valueType: 'CSS value',
+    requiresLightAndDark: true,
+    ...(name.startsWith('--') ? { cssVariable: name } : {}),
+  }
+}
+
+/**
+ * Required services: settings transport plus slots/locale for the Appearance
+ * row. `remote` carries the forwarded settings invalidation that
+ * `ctx.configForms.get(entryId)` subscribes to on this context.
+ */
+export const inject = ['slots', 'locale', 'remote', 'configForms']
+
+/**
+ * Client plugin body: provide the theme service and register the
+ * feature-owned Appearance preference row into the General section's item
+ * slot (a feature owns its settings surface).
+ * @param ctx - client cordis context.
+ */
+export function apply(ctx: ClientContext): void {
+  installThemeStyles(ctx)
+  const host = ctx.configForms.get<ThemeSettings>(THEME_SETTINGS_NAMESPACE)
+  const theme = new ThemeRuntime(ctx, host)
+  ctx.provide('theme', theme)
+
+  ctx.effect(() => ctx.locale.register(SETTINGS_NS, { zh, en }), 'ui-theme: settings row dictionaries')
+
+  const store = createAppearanceRowStore()
+  let bound: BoundActions<typeof store> | undefined
+  const fontSizeStore = createFontSizeRowStore()
+  let fontSizeBound: BoundActions<typeof fontSizeStore> | undefined
+  const sync = (snapshot: ThemeSnapshot): void => {
+    bound?.sync(snapshot.preference, snapshot.background.id, snapshot.revision)
+    fontSizeBound?.sync(snapshot.fontSize, snapshot.revision)
+  }
+  ctx.on('theme/change', sync)
+  const injected = (actions: BoundActions<typeof store>): AppearanceRowInjected => {
+    bound = actions
+    // Re-sync from the getter so no event is lost between registration and
+    // first render (the store's revision guard drops stale duplicates).
+    sync(theme.getTheme())
+    return {
+      setTheme: (id) => { theme.setTheme(id) },
+      setBackground: (id) => { theme.setBackground(id) },
+      setCustomBackground: async (file) => { await theme.setCustomBackground(file) },
+    }
+  }
+  ctx.slots.inject('settings.general.item', () => ctx.slots.register({
+    name: 'settings.general.item',
+    id: 'appearance',
+    order: 10,
+    store,
+    locale: SETTINGS_NS,
+    inject: injected,
+  }, AppearanceRow))
+
+  const fontSizeInjected = (actions: BoundActions<typeof fontSizeStore>): FontSizeRowInjected => {
+    fontSizeBound = actions
+    sync(theme.getTheme())
+    return {
+      setFontSize: (px) => { theme.setFontSize(px) },
+    }
+  }
+  ctx.slots.inject('settings.general.item', () => ctx.slots.register({
+    name: 'settings.general.item',
+    id: 'font-size',
+    order: 11,
+    store: fontSizeStore,
+    locale: SETTINGS_NS,
+    inject: fontSizeInjected,
+  }, FontSizeRow))
+}
+

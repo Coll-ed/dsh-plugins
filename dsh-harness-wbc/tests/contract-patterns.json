@@ -1,0 +1,19 @@
+{
+  "_doc": "跨端契约测试用的抽取模式（单一来源）。以字符串声明、由 verify-contract.mjs 用 RegExp 构造。",
+  "_why": "外置为数据：① 符合「常量外置」纪律；② 正则里的转义序列会被硬编码门禁误判成路径，外置后不再误报。",
+  "_usage": "每个模式都用捕获组 1 取目标值；test.mjs 以 'g' 标志构造用于多命中抽取。",
+  "patterns": {
+    "hostPrefix": "routePrefix: '([^']+)'",
+    "clientPrefix": "ROUTE_PREFIX = '([^']+)'",
+    "hostTokenHeader": "tokenHeader: '([^']+)'",
+    "clientTokenHeader": "headers: \\{[^}]*'([a-z-]*token[a-z-]*)'",
+    "hostGetPaths": "registerGet\\('([^']+)'",
+    "clientGetPaths": "getJson\\('([^']+)'\\)",
+    "hostOps": "\\bop === '([a-z]+)'",
+    "readmeEndpoints": "`…\\/([a-z-]+)",
+    "hostSelfTestCount": "verify-host\\.mjs\\s*#\\s*(\\d+)\\s*项",
+    "clientSelfTestCount": "verify-client\\.mjs\\s*#\\s*(\\d+)\\s*项",
+    "hostDisplayName": "displayName: '([^']+)'",
+    "clientDisplayName": "DISPLAY_NAME = '([^']+)'"
+  }
+}

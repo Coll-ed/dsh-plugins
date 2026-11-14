@@ -1,0 +1,36 @@
+{
+  "name": "@dsh-external/dsh-harness-wbc",
+  "version": "0.1.0",
+  "description": "白细胞：DSH 内部只读诊断 + 跨会话自描述名录与信箱（设置页面板观测与调整）",
+  "private": true,
+  "type": "module",
+  "main": "./lib/index.js",
+  "files": [
+    "lib",
+    "cordis.patch.yml",
+    "tests",
+    "README.md"
+  ],
+  "author": "AI信箱（维护者：session-4f42d732-3f48-414c-8e72-a440303855a5）",
+  "license": "BSD-3-Clause",
+  "scripts": {
+    "test": "node tests/verify-host.mjs && node tests/verify-client.mjs && node tests/verify-contract.mjs",
+    "test:host": "node tests/verify-host.mjs",
+    "test:client": "node tests/verify-client.mjs",
+    "test:contract": "node tests/verify-contract.mjs"
+  },
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./lib/client.js",
+    "./package.json": "./package.json"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": []
+    }
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "name": "dsh-command-ledger",
+  "version": "0.1.0",
+  "description": "台账指令：/ledger —— 让 agent 把本会话已定版的变量整合成 `来源:键 = 值 | 出处` 一行一条，追加到 <DSH_HOME>/ctxledger.txt（同键覆盖），定档后由 /compact 清理上下文。",
+  "type": "module",
+  "main": "lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json"
+  },
+  "files": [
+    "lib/index.js",
+    "locale/*.json"
+  ],
+  "license": "MIT"
+}

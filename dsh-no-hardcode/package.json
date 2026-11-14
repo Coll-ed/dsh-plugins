@@ -1,0 +1,12 @@
+{
+  "name": "@dsh-external/dsh-no-hardcode",
+  "version": "0.1.0",
+  "description": "工程规范 + 反硬编码：每轮注入工程纪律，新增硬编码路径直接拦下，附 hardcode_scan 扫描工具",
+  "private": true,
+  "type": "module",
+  "main": "./lib/index.js",
+  "files": [
+    "lib"
+  ],
+  "license": "BSD-3-Clause"
+}
