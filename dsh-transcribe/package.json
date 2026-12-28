@@ -1,0 +1,38 @@
+{
+  "name": "@dsh-external/dsh-transcribe",
+  "version": "0.1.0",
+  "description": "本地音频/视频转文字：ffmpeg 切段 → DeepSeek 官方 ASR（/v1/tools/asr）→ 拼接文本。支持任意格式输入、自动切 110 秒片段、可选时间戳。",
+  "type": "module",
+  "main": "lib/index.js",
+  "exports": {
+    ".": {
+      "default": "./lib/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "tests",
+    "cordis.patch.yml",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=22",
+    "dsh": ">=0.2.0-rc.1"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "manifestVersion": 1
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "*"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/cordis": {
+      "optional": true
+    }
+  },
+  "license": "MIT"
+}

@@ -1,0 +1,5 @@
+# skill-recommend：手动触发的 skill 路由。
+# 只提供斜杠命令 + 一次独立 LLM 调用，不注册 web 路由，所以可以热重载。
+- insert:
+    - id: skill-recommend
+      name: '@dsh-external/dsh-skill-recommend'

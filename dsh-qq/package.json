@@ -1,0 +1,16 @@
+{
+  "name": "dsh-qq",
+  "version": "0.1.0",
+  "description": "QQ 遥控模式：把手机 QQ 的消息接进 DSH —— 后台抓取通知总线里的 QQ 消息，落盘到一个临时文件夹，来自「我的手机」的指令立刻唤醒本会话。",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "os": ["win32"],
+  "engines": { "node": ">=20" },
+  "exports": { ".": "./lib/index.js" },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}

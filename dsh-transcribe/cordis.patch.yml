@@ -1,0 +1,5 @@
+# 本地音频/视频转文字（DeepSeek 官方 ASR）。
+# 只注册一个工具，不注册 web 路由，所以可以热重载。
+- insert:
+    - id: transcribe
+      name: '@dsh-external/dsh-transcribe'

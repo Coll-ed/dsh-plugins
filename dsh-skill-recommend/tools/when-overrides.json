@@ -1,0 +1,19 @@
+{
+  "$comment": "手工策展的 when 覆盖表：gen-skills.mjs 生成 skills.json 时会用这里的值盖掉自动提取的结果。键是 skill 名，值是「什么时候该用它」——写成触发条件，别写功能描述。改完重跑 node tools/gen-skills.mjs。",
+  "overrides": {
+    "comfyui-image-gen": "要画图、生成插画/立绘/概念图/图标/透明底素材，或改图修图、批量直出、文生图时",
+    "guizang-ppt-skill": "要做分享、演讲、发布会用的网页 PPT（电子杂志风 或 瑞士国际主义风）时",
+    "guizang-voice": "用户说「学我的语气 / 用我的口吻 / 按我的风格写 / 建语气档案」，或替用户写文案改稿之前",
+    "handoff": "要把当前对话压缩成交接文档、让另一个 Agent 接着干时",
+    "krea2-prompt-harness": "用户提到 K2/krea2 提示词、提示词不够细、长提示词没生效、角色设定转提示词，或要还原细节时",
+    "moss-image-prompt-enhancer": "要把画图需求扩写成 MOSS-Image 的详细 caption/空间布局，或把本地 JSON 草稿编译成可直接粘贴的提示词时",
+    "prompts-chat": "用户说「优化提示词 / 这段 prompt 怎么写 / 改提示词」，或要做系统提示、角色设定、任务模板、评估模板、图文视频生成提示词时",
+    "receiving-code-review": "收到别人对你代码的审查意见、需要逐条做技术评估与回应时",
+    "rinorsi-design-method": "要做或评审 Rinorsi 游戏的美术/玩法/演出/UI；用户说「太糙 / 不够高级 / 没设计感 / 参考某款游戏 / 加个系统 / 这段不好玩」，或要拆解参考作品、定设计支柱时",
+    "using-git-worktrees": "要在多个分支并行改代码、又不想来回切分支时",
+    "writing-beats": "素材已经有了、要按节拍把它组织成一段旅程并逐段推进时",
+    "writing-fragments": "手里只有零散素材、结构还没想清楚，需要先挖碎片时",
+    "writing-great-skills": "要写或改一个 skill、需要「让技能行为可预测」的词汇与原则时",
+    "writing-shape": "素材齐了、要把它们塑造成完整文章并逐段推进时"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "name": "dsh-gate",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "工具执行闸门：把「先查证再动手」这类纪律从提示词建议变成会拦人的前置检查",
+  "main": "./lib/index.js",
+  "dsh": {
+    "manifestVersion": 1
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

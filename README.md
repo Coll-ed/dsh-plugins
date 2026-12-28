@@ -1,6 +1,6 @@
 # DSH 插件源码（自研）
 
-> 来源：`D:\AI\AI实验室\_plugins\`，只收**自研**的 17 个（package.json 无 upstream repository 字段）。
+> 来源：`D:\AI\AI实验室\_plugins\`，只收**自研**的 22 个（package.json 无 upstream repository 字段）。
 > 第三方插件（better-sidebar / drawai / mermaid / mnemosyne / ops / purge / smooth-stream / usage-stats / xiangwriter-screen-control / eac-design-world / skills-management）未收录。
 > 复制时排除了 `node_modules`、`dist`、`.git`、`*.bak`、`*.off`、以及 raw-html-v2 的运行时字体（约 50 MB woff2）。
 
@@ -8,7 +8,7 @@
 
 这些插件的 `lib/*.js` **就是源码本身**，不是编译产物——本机装的是 app.asar 版 DSH，没有源码 checkout，`dev_build_plugin` 的 tsc 构建跑不起来，所以直接以纯 JS 写成运行产物（改完无需构建，注入器直接加载）。
 
-## 清单（17）
+## 清单（22）
 
 | 插件 | 版本 | 一句话 |
 |---|---|---|
@@ -29,6 +29,11 @@
 | dsh-soundcheck | 1.0.5 | 本地音乐分析：audio → evidence（本地重打包） |
 | dsh-moonlight-theme | 0.1.0 | moonlight 深蓝主题：把深靛蓝调色板折进官方 `--dsw-*` token |
 | dsh-whale-bowl | 0.1.0 | 鲸鱼娘食盆：一个 DSH 面板，喂饭、饱食度、傲娇台词 |
+| dsh-gate | 0.1.0 | 执行前闸门：把「先查证再动手」做成会拦人的前置检查 |
+| dsh-qq | 0.1.0 | QQ 遥控模式：把手机 QQ 的指令接进 DSH |
+| dsh-read-aloud | 0.1.0 | 每条助手消息一个朗读按钮（DeepSeek TTS · stella） |
+| dsh-skill-recommend | 0.1.0 | skill 推荐：模型调工具触发一次独立路由 |
+| dsh-transcribe | 0.1.0 | 本地音视频转文字（DeepSeek 官方 ASR） |
 
 ## 结构
 
